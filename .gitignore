@@ -4,3 +4,14 @@ _site
 .DS_Store
 .jekyll-cache
 Gemfile*
+
+# LaTeX build files
+talks/**/*.aux
+talks/**/*.fdb_latexmk
+talks/**/*.fls
+talks/**/*.log
+talks/**/*.nav
+talks/**/*.out
+talks/**/*.snm
+talks/**/*.toc
+talks/**/*.vrb

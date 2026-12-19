@@ -1,0 +1,21 @@
+.content .talks {
+    list-style: none;
+    padding: 0;
+}
+.content .talk {
+    margin: 0 0 28px 0;
+    line-height: 1.45;
+}
+.talk-title {
+    font-size: 1.1em;
+    font-weight: bold;
+}
+.talk-subtitle {
+    font-style: italic;
+}
+.talk-meta {
+    color: $nav-color;
+}
+.talk-links a {
+    margin-right: 8px;
+}

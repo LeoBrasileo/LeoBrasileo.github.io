@@ -18,6 +18,16 @@ sass:
 
 nav:
  - name: "about"
-   link: ""
- - name: "cv"
-   link: "/cv.pdf"
+   link: "/"
+ - name: "talks"
+   link: "/talks/"
+
+# Talk sources live in the repo, but only the PDFs are published
+exclude:
+ - Gemfile
+ - Gemfile.lock
+ - vendor
+ - node_modules
+ - talks/*/*.tex
+ - talks/*/Makefile
+ - talks/*/res

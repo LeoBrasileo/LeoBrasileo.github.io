@@ -1,0 +1,1423 @@
+\documentclass[11pt,aspectratio=169]{beamer}
+\usetheme[progressbar=frametitle, numbering=fraction]{metropolis}
+\usepackage{appendixnumberbeamer}
+
+\setbeamertemplate{navigation symbols}{}
+
+% --- Palette: one dark, one light, one accent, one muted ---
+\definecolor{ink}{HTML}{1F2933}      % text and title bar
+\definecolor{paper}{HTML}{FAFAF8}    % background (slightly warm white)
+\definecolor{accent}{HTML}{E4572E}   % highlights, progress bar
+\definecolor{muted}{HTML}{7B8794}    % secondary text, footers
+
+% --- Map the palette onto Beamer elements ---
+\setbeamercolor{normal text}{fg=ink, bg=paper}
+\setbeamercolor{frametitle}{fg=paper, bg=ink}
+\setbeamercolor{alerted text}{fg=accent}
+\setbeamercolor{example text}{fg=accent}
+\setbeamercolor{progress bar}{fg=accent, bg=muted!30}
+\setbeamercolor{title separator}{fg=accent}
+\setbeamercolor{footline}{fg=muted}
+\setbeamercolor{section title}{fg=ink}
+\setbeamercolor{item}{fg=accent}
+
+
+\usepackage[T1]{fontenc}
+\usepackage[english]{babel}
+\usepackage{amsmath,amssymb}
+\usepackage{algpseudocode}
+\usepackage{tikz-cd}
+\usetikzlibrary{arrows.meta,babel,calc,fit}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+\usepackage{multicol}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{graphicx}
+\usepackage{adjustbox}
+\usepackage{amsmath}
+\hypersetup{colorlinks=true,urlcolor=accent}
+\DeclareMathOperator*{\argmin}{arg\,min}
+
+\definecolor{normfill}{RGB}{213,232,212}
+\definecolor{normdraw}{RGB}{130,179,102}
+\definecolor{attnfill}{RGB}{218,232,252}
+\definecolor{attndraw}{RGB}{108,142,191}
+\definecolor{ffnfill}{RGB}{255,242,204}
+\definecolor{ffndraw}{RGB}{214,182,86}
+\definecolor{maskfill}{RGB}{248,206,204}
+\definecolor{maskdraw}{RGB}{184,84,80}
+\definecolor{encdraw}{RGB}{215,155,0}
+
+% Sinusoid icon inside a circle centred at (#1,#2)
+\newcommand{\posenc}[2]{%
+  \draw[line width=0.8pt] (#1,#2) circle (0.2cm);
+  \draw[line width=0.8pt, domain=-0.12:0.12, samples=40, smooth]
+    plot ({#1+\x}, {#2+0.07*sin(\x*1500)});
+}
+
+
+% --- Stochastic construction of the search space (TikZ from the thesis defense) ---
+\colorlet{ssMuestreo}{blue!70!black}
+\colorlet{ssTransf}{orange!85!black}
+\newsavebox{\ssPasoUno}\newsavebox{\ssPasoDos}
+\sbox{\ssPasoUno}{\tikz[baseline=(c.base)]\node[circle, draw,
+    inner sep=0.4pt, font=\tiny\sffamily] (c) {1};}
+\sbox{\ssPasoDos}{\tikz[baseline=(c.base)]\node[circle, draw,
+    inner sep=0.4pt, font=\tiny\sffamily] (c) {2};}
+\newcommand{\ssPaso}[1]{\ifnum#1=1 \usebox{\ssPasoUno}\else\usebox{\ssPasoDos}\fi}
+\newcommand{\ssI}[1]{\hspace*{#1em}}
+\newcommand{\ssCom}[1]{\textcolor{black!50}{\##1}}
+\newcommand{\ssSmp}[1]{\textcolor{ssMuestreo}{#1}}
+\newcommand{\ssTrf}[1]{\textcolor{ssTransf}{#1}}
+\newcommand{\ssQ}{\textquotesingle}
+\tikzset{ss code/.style={align=left, inner sep=3pt, anchor=north west, text width=#1},
+  ss code/.default=4.6cm}
+% Variants with indentation guides: one line of code per node (\ssL), a box
+% enclosing them (\ssCaja) and vertical guides per indentation level (\ssG).
+\newlength{\ssEm}
+\AtBeginDocument{\settowidth{\ssEm}{\scriptsize\ttfamily\hspace*{1em}}}
+\newcommand{\ssL}[5]{\node[ssline] (#1) at ($(#2)+({#4*\ssEm+3pt},{-3pt-(#3-1)*9.5pt})$) {#5};}
+\newcommand{\ssCaja}[3]{\coordinate (#1-se) at ($(#2)+(5.2cm+6pt,{-6pt-#3*9.5pt})$);
+    \node[prog, inner sep=0pt, fit=(#2)(#1-se)] (#1) {};}
+\newcommand{\ssG}[4]{\draw[ssguide]
+    ($(#1)+({(#2+0.26)*\ssEm+3pt},{-3pt-(#3-1)*9.5pt-1pt})$) --
+    ($(#1)+({(#2+0.26)*\ssEm+3pt},{-3pt-#4*9.5pt+1pt})$);}
+
+\title{Optimizing Neural Networks from the Compiler}
+\subtitle{High-Performance Computing for RISC-V}
+\author{Leonel Alan Braginski Maguitman}
+\institute{JCC XXIV}
+\date{October 22, 2026}
+\begin{document}
+
+\begin{frame}
+  \titlepage
+\end{frame}
+
+\section{AI today}
+
+\begin{frame}{AI today}
+  \begin{itemize}
+    \item How much does it cost us to run the models we use every day?
+    \item Let's get a sense of the time and energy involved.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}
+  \centering
+  \includegraphics[width=0.92\linewidth,height=0.67\textheight,keepaspectratio]{res/gpt_consumption.png}
+  \vfill
+  {\scriptsize\color{muted}\href{https://www.datacenterdynamics.com/en/news/sam-altman-chatgpt-queries-consume-034-watt-hours-of-electricity-and-0000085-gallons-of-water/}{Source: Data Center Dynamics}}
+\end{frame}
+
+
+\begin{frame}[c]{AI today}
+\begin{columns}[T,onlytextwidth]
+    \begin{column}{0.31\textwidth}
+      \only<1->{%
+        \footnotesize
+        ChatGPT receives, on average, 2.5 billion queries per day.
+        \par\vspace{0.35em}
+        \begin{block}{Daily consumption}
+          \scriptsize
+          At $0.34\,\mathrm{Wh}$ per query:
+          $$
+          \begin{aligned}
+            E_{\text{day}} &= 2.5\times10^9\times0.34\,\mathrm{Wh}\\
+            &= \text{850,000,000}\,\mathrm{Wh}\\
+            &\boxed{\substack{E=\text{850}\,\mathrm{MWh}}}
+          \end{aligned}
+          $$
+        \end{block}%
+      }
+    \end{column}
+    \begin{column}{0.31\textwidth}
+      \only<2->{%
+        \begin{block}{Consumption of a car}
+          \scriptsize
+          An average car uses 7 liters per 100 km. Gasoline has an energy density of approximately 8.9 kWh per liter:
+          $$
+          \begin{aligned}
+            E_{\text{car}} &= \frac{7\,\mathrm{L}}{100\,\mathrm{km}}\times8.9\,\mathrm{kWh/L}\\
+            &= 0.623\,\mathrm{kWh/km}
+          \end{aligned}
+          $$
+          \underline{0.623 kWh per km.}
+        \end{block}%
+      }
+    \end{column}
+    \begin{column}{0.31\textwidth}
+      \only<3->{%
+        \begin{block}{Equivalent distance}
+          \footnotesize
+          $$
+          \begin{aligned}
+            d &= \frac{\text{850,000}\,\mathrm{kWh}}{0.623\,\mathrm{kWh/km}}\\
+            &\approx \boxed{\text{1,364,366}\,\mathrm{km}}
+          \end{aligned}
+          $$
+        \end{block}%
+      }
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{AI today}
+  \begin{columns}[c,onlytextwidth]
+    \begin{column}{0.42\textwidth}
+      \includegraphics[width=\linewidth]{res/earth_equator.png}
+      \par\smallskip
+      {\small Circumference of the Earth: 40,008 km}
+    \end{column}
+    \begin{column}{0.55\textwidth}
+      \begin{itemize}
+        \item 1,364,366 km is equivalent to going around the Earth 34 times.
+        \item It is 3.55 times the distance between the Earth and the Moon.
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\section{Inside neural networks}
+
+\begingroup
+\setbeamercolor{frametitle}{fg=ink,bg=}
+\setbeamertemplate{progress bar in head/foot}{}
+\setbeamertemplate{background}{%
+  \makebox[\paperwidth][c]{%
+    \includegraphics[height=\paperheight]{res/transformer.png}%
+  }%
+}
+\begin{frame}{Transformers}
+\end{frame}
+\endgroup
+
+\begin{frame}{Transformers}
+  \centering
+  \begin{tikzpicture}[scale=0.75, transform shape,
+    >={Stealth[length=2.2mm]},
+    blk/.style={rectangle, rounded corners=3pt, draw=black, line width=0.8pt,
+      minimum width=3.2cm, minimum height=0.7cm, inner sep=4pt,
+      font=\bfseries\large, align=center},
+    norm/.style={blk, fill=normfill, draw=normdraw},
+    ffn/.style={blk, minimum height=1.2cm, fill=ffnfill, draw=ffndraw},
+    add/.style={circle, draw=black, line width=0.8pt, minimum size=0.5cm, inner sep=0pt},
+    arr/.style={->, line width=0.8pt},
+    dbox/.style={draw=black, dashed, line width=0.9pt, rounded corners=10pt},
+    lbl/.style={font=\bfseries\large}
+  ]
+
+    % ---------- Encoder sub-layer (x = -3) ----------
+    \draw[dbox] (-5.2,-0.7) rectangle (-0.3,4.5);
+    \node[lbl] at (-2.75,4.95) {Encoder};
+    \node[norm] (NE) at (-3,0.7) {Norm};
+    \node[ffn]  (FE) at (-3,2.3) {Feed-Forward\\Network};
+    \node[add]  (AE) at (-3,3.5) {$+$};
+
+    \draw[arr] (-3,-0.5) -- (NE.south);
+    \draw[arr] (NE.north) -- (FE.south);
+    \draw[arr] (FE.north) -- (AE.south);
+    \draw[arr] (AE.north) -- (-3,4.3);
+    \draw[arr] (-3,0) -- (-0.9,0) |- (AE.east);   % residual
+
+    % ---------- Decoder sub-layer (x = 3) ----------
+    \draw[dbox] (0.8,-0.7) rectangle (5.7,4.5);
+    \node[lbl] at (3.25,4.95) {Decoder};
+    \node[norm] (ND) at (3,0.7) {Norm};
+    \node[ffn]  (FD) at (3,2.3) {Feed-Forward\\Network};
+    \node[add]  (AD) at (3,3.5) {$+$};
+
+    \draw[arr] (3,-0.5) -- (ND.south);
+    \draw[arr] (ND.north) -- (FD.south);
+    \draw[arr] (FD.north) -- (AD.south);
+    \draw[arr] (AD.north) -- (3,4.3);
+    \draw[arr] (3,0) -- (5.1,0) |- (AD.east);   % residual
+
+  \end{tikzpicture}
+\end{frame}
+
+\begin{frame}{}
+  \centering
+  \begin{itemize}
+    \item \centering Let's take a closer look at what a feed-forward is in these networks.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Feed Forward Network}
+  \centering
+  \includegraphics[width=\linewidth,height=0.78\textheight,keepaspectratio]{res/nn_ff.png}
+\end{frame}
+
+\section{Architecture}
+
+\begin{frame}{One model for everything}
+  \begin{itemize}
+    \item We ask these same giant models to write, code, translate and recognize images.
+    \item Models that live in data centers we know little about.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{What if the model lived nearby?}
+  \begin{itemize}
+    \item Detecting faults on a production line with a local camera.
+    \item Classifying sounds or vibrations in an industrial sensor.
+    \item Self-driving cars.
+    \item Even LLMs
+  \end{itemize}
+  \vfill
+  \begin{alertblock}{Advantages}
+    Low latency, lower energy consumption, privacy, autonomy, scientific development...
+  \end{alertblock}
+\end{frame}
+
+\begin{frame}{Our own hardware}
+  \begin{columns}[c,onlytextwidth]
+    \begin{column}{0.48\textwidth}
+      \centering
+      \includegraphics[width=\linewidth,height=0.70\textheight,keepaspectratio]{res/RISC-V.pdf}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \centering
+      \includegraphics[width=\linewidth,height=0.70\textheight,keepaspectratio]{res/RISCV_board.png}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\section{RISC-V}
+
+\begin{frame}{RISC-V ISA}
+  \begin{itemize}
+    \item An open instruction set, developed by the scientific community.
+    \item An efficient contract between software and hardware.
+    \item The best-known families (x86 and ARM) have proprietary licenses.
+    \item Modular!
+    \item Relevant extensions: M (multiplication), F and D (floating point), \textbf{V (vector)}.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{SIMD}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.49\textwidth}
+      \centering
+      \textbf{Naive}\par
+      {\scriptsize Sequential operations.}
+      \begin{tikzpicture}[
+        cell/.style={draw=ink, fill=paper, minimum width=0.78cm, minimum height=0.42cm, inner sep=1pt},
+        scalarop/.style={draw=accent, fill=accent!12, rounded corners, minimum width=3.6cm, minimum height=0.36cm, font=\scriptsize}
+      ]
+        \node[anchor=west,font=\scriptsize\bfseries] at (-2.5,1.95) {A};
+        \node[anchor=west,font=\scriptsize\bfseries] at (-2.5,1.6) {B};
+        \node[anchor=west,font=\scriptsize\bfseries] at (-2.5,1.25) {C};
+        \foreach \x/\a/\b/\c in {-1.25/a_0/b_0/c_0,-0.35/a_1/b_1/c_1,0.55/a_2/b_2/c_2,1.45/a_3/b_3/c_3} {
+          \node[cell] at (\x,1.95) {$\a$};
+          \node[cell] at (\x,1.6) {$\b$};
+          \node[cell] at (\x,1.25) {$\c$};
+        }
+        \node[scalarop] at (0,0.55) {1\hspace{0.5em} $c_0 \leftarrow a_0+b_0$};
+        \node[scalarop] at (0,0.05) {2\hspace{0.5em} $c_1 \leftarrow a_1+b_1$};
+        \node[scalarop] at (0,-0.45) {3\hspace{0.5em} $c_2 \leftarrow a_2+b_2$};
+        \node[scalarop] at (0,-0.95) {4\hspace{0.5em} $c_3 \leftarrow a_3+b_3$};
+        \draw[-{Stealth[length=2mm]},thick,muted] (2.05,0.45) -- (2.05,-0.82);
+        \node[rotate=-90,font=\tiny,color=muted] at (2.27,-0.18) {$n$ instructions   };
+      \end{tikzpicture}
+    \end{column}
+    \begin{column}{0.49\textwidth}
+      \centering
+      \textbf{Vectorized}\par
+      {\scriptsize Single instruction, multiple data.}
+      \begin{tikzpicture}[
+        cell/.style={draw=ink, fill=paper, minimum width=0.78cm, minimum height=0.42cm, inner sep=1pt},
+        op/.style={draw=accent, fill=accent!12, rounded corners, minimum width=3.8cm, minimum height=0.62cm, font=\small\ttfamily}
+      ]
+        \node[anchor=west,font=\scriptsize\bfseries] at (-2.5,1.95) {$v_1$};
+        \node[anchor=west,font=\scriptsize\bfseries] at (-2.5,1.6) {$v_2$};
+        \node[anchor=west,font=\scriptsize\bfseries] at (-2.5,0.25) {$v_3$};
+        \foreach \x/\a/\b/\c in {-1.25/a_0/b_0/c_0,-0.35/a_1/b_1/c_1,0.55/a_2/b_2/c_2,1.45/a_3/b_3/c_3} {
+          \node[cell] at (\x,1.95) {$\a$};
+          \node[cell] at (\x,1.6) {$\b$};
+          \node[cell] at (\x,0.25) {$\c$};
+        }
+        \node[op] at (0,0.92) {vadd.vv $v_3,v_1,v_2$};
+        \draw[-{Stealth[length=2mm]},thick,accent] (0,0.57) -- (0,0.48);;
+      \end{tikzpicture}
+      \begin{block}{}
+        \centering\textcolor{accent}{A single instruction}
+      \end{block}
+    \end{column}
+  \end{columns}
+  \pause
+  \begin{block}{}
+    Very useful for linear algebra, and therefore for neural networks.
+  \end{block}
+  \begin{block}{}
+    Most architectures have SIMD, but the RISC-V ISA has an advantage...
+  \end{block}
+\end{frame}
+
+\begin{frame}{The vector extension (RVV)}
+  \small The same code works on processors with vector registers of different sizes: RVV adjusts how many elements it processes at each step.\par\smallskip
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.32\textwidth}
+      \begin{block}{\centering SEW}
+        Size of the data type. \\
+        For 32-bit integers, we choose $\mathrm{SEW}=32$ bits.
+      \end{block}
+    \end{column}
+    \begin{column}{0.32\textwidth}
+      \begin{block}{\centering VLEN}
+        Physical width of the vector registers, fixed by the hardware. \\ 
+        For example, $\mathrm{VLEN}=256$ bits.
+      \end{block}
+    \end{column}
+    \begin{column}{0.32\textwidth}
+      \begin{block}{\centering LMUL}
+        We can group consecutive registers to form a larger logical vector. \\
+        With \(\mathrm{LMUL}=2\), two registers are used.
+      \end{block}
+    \end{column}
+  \end{columns}
+  \pause
+  \begin{alertblock}{Example}
+    \centering
+    \(\displaystyle \mathrm{VLMAX}=\frac{\mathrm{VLEN}}{\mathrm{SEW}}\times\mathrm{LMUL}
+      =\frac{256}{32}\times2=16\) elements at most.\\
+    The program can process fewer if less data remains; the same code adapts to other values of \(\mathrm{VLEN}\).
+  \end{alertblock}
+\end{frame}
+
+\begin{frame}{The vector extension (RVV)}
+  \centering
+  \begin{tikzpicture}[
+    x=1cm,y=1cm,
+    rvvactive/.style={draw=blue!60,fill=blue!12,minimum height=0.46cm,inner sep=0pt,font=\scriptsize},
+    rvvinactive/.style={draw=muted,fill=muted!10,minimum height=0.46cm,inner sep=0pt,font=\scriptsize}
+  ]
+    \node[anchor=east,align=right,font=\small] at (-0.25,2.75) {Registers};
+    \node[draw=ink,fill=paper,minimum width=4.8cm,minimum height=0.46cm] at (2.4,2.75) {$V_1$};
+    \node[draw=ink,fill=paper,minimum width=4.8cm,minimum height=0.46cm] at (7.2,2.75) {$V_2$};
+    \draw[-{Stealth[length=1.5mm]}] (0,3.28) -- node[midway,above,fill=paper,inner sep=1pt,font=\small]
+      {$\mathrm{VLEN}=64\,\text{bits}$} (4.8,3.28);
+
+    \draw[densely dashed,muted] (0,2.50) -- (0,-2.82);
+    \draw[densely dashed,muted] (4.8,2.50) -- (4.8,-2.82);
+    \draw[densely dashed,muted] (9.6,2.50) -- (9.6,-2.82);
+
+    \node[anchor=east,align=right,font=\small] at (-0.25,1.50) {$\mathrm{SEW}=16$\\$\mathrm{LMUL}=1$};
+    \draw[-{Stealth[length=1.5mm]}] (0,1.88) -- node[midway,above,fill=paper,inner sep=1pt,font=\scriptsize] {VLMAX = 4} (4.8,1.88);
+    \foreach \i in {0,...,3} {
+      \ifnum\i<3\relax
+        \node[rvvactive,minimum width=1.2cm] at ({(\i+0.5)*1.2},1.50) {\i};
+      \else
+        \node[rvvinactive,minimum width=1.2cm] at ({(\i+0.5)*1.2},1.50) {\i};
+      \fi
+    }
+    \draw[-{Stealth[length=1.5mm]}] (0,1.12) -- node[midway,below,fill=paper,inner sep=1pt,font=\scriptsize] {VL = 3} (3.6,1.12);
+
+    \node[anchor=east,align=right,font=\small] at (-0.25,0.20) {$\mathrm{SEW}=16$\\$\mathrm{LMUL}=2$};
+    \draw[-{Stealth[length=1.5mm]}] (0,0.58) -- node[midway,above,fill=paper,inner sep=1pt,font=\scriptsize] {VLMAX = 8} (9.6,0.58);
+    \foreach \i in {0,...,7} {
+      \ifnum\i<6\relax
+        \node[rvvactive,minimum width=1.2cm] at ({(\i+0.5)*1.2},0.20) {\i};
+      \else
+        \node[rvvinactive,minimum width=1.2cm] at ({(\i+0.5)*1.2},0.20) {\i};
+      \fi
+    }
+    \draw[-{Stealth[length=1.5mm]}] (0,-0.18) -- node[midway,below,fill=paper,inner sep=1pt,font=\scriptsize] {VL = 6} (7.2,-0.18);
+
+    \node[anchor=east,align=right,font=\small] at (-0.25,-1.10) {$\mathrm{SEW}=8$\\$\mathrm{LMUL}=1$};
+    \draw[-{Stealth[length=1.5mm]}] (0,-0.72) -- node[midway,above,fill=paper,inner sep=1pt,font=\scriptsize] {VLMAX = 8} (4.8,-0.72);
+    \foreach \i in {0,...,7} {
+      \ifnum\i<6\relax
+        \node[rvvactive,minimum width=0.6cm] at ({(\i+0.5)*0.6},-1.10) {\i};
+      \else
+        \node[rvvinactive,minimum width=0.6cm] at ({(\i+0.5)*0.6},-1.10) {\i};
+      \fi
+    }
+    \draw[-{Stealth[length=1.5mm]}] (0,-1.48) -- node[midway,below,fill=paper,inner sep=1pt,font=\scriptsize] {VL = 6} (3.6,-1.48);
+
+    \node[anchor=east,align=right,font=\small] at (-0.25,-2.40) {$\mathrm{SEW}=8$\\$\mathrm{LMUL}=2$};
+    \draw[-{Stealth[length=1.5mm]}] (0,-2.02) -- node[midway,above,fill=paper,inner sep=1pt,font=\scriptsize] {VLMAX = 16} (9.6,-2.02);
+    \foreach \i in {0,...,15} {
+      \ifnum\i<10\relax
+        \node[rvvactive,minimum width=0.6cm] at ({(\i+0.5)*0.6},-2.40) {\i};
+      \else
+        \node[rvvinactive,minimum width=0.6cm] at ({(\i+0.5)*0.6},-2.40) {\i};
+      \fi
+    }
+    \draw[-{Stealth[length=1.5mm]}] (0,-2.78) -- node[midway,below,fill=paper,inner sep=1pt,font=\scriptsize] {VL = 10} (6.0,-2.78);
+  \end{tikzpicture}
+\end{frame}
+
+\begin{frame}
+  \begin{itemize}
+    \item \centering Still, how can we make sure we run inference at maximum performance, getting the most out of this architecture?
+  \end{itemize}
+\end{frame}
+
+\section{Compilers}
+
+\begin{frame}
+  \begin{itemize}
+    \item \centering In neural networks, what code do we want to run and optimize?
+  \end{itemize}
+\end{frame}
+
+\begin{frame}[fragile]{Fully connected layer}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.49\textwidth}
+      \centering
+      \begin{tikzpicture}[
+        x=0.75cm,y=0.62cm,
+        neuron/.style={draw=ink,fill=paper,circle,minimum size=0.48cm,inner sep=1pt},
+        connection/.style={-{Stealth[length=1.2mm]},draw=muted,line width=0.45pt},
+        biasconnection/.style={-{Stealth[length=1.2mm]},draw=accent,line width=0.7pt}
+      ]
+        \node[neuron] (xone) at (-2.8,1.8) {$x_1$};
+        \node[neuron] (xtwo) at (-2.8,0.95) {$x_2$};
+        \node[font=\large] at (-2.8,0) {$\vdots$};
+        \node[neuron,font=\tiny] (xprev) at (-2.8,-0.95) {$x_{n-1}$};
+        \node[neuron] (xn) at (-2.8,-1.8) {$x_n$};
+
+        \node[neuron] (yone) at (2.8,1.8) {$y_1$};
+        \node[neuron] (ytwo) at (2.8,0.95) {$y_2$};
+        \node[font=\large] at (2.8,0) {$\vdots$};
+        \node[neuron,font=\tiny] (yprev) at (2.8,-0.95) {$y_{m-1}$};
+        \node[neuron] (ym) at (2.8,-1.8) {$y_m$};
+
+        \foreach \source in {xone,xtwo,xprev,xn} {
+          \foreach \target in {yone,ytwo,yprev,ym} {
+            \draw[connection] (\source) -- (\target);
+          }
+        }
+
+        \node[neuron,draw=accent,text=accent] (bias) at (0,2.75) {$b$};
+        \draw[biasconnection] (bias.east) to[out=10,in=180] (yone.west);
+        \draw[biasconnection] (bias.east) to[out=4,in=180] (ytwo.west);
+        \draw[biasconnection] (bias.east) to[out=-12,in=180] (yprev.west);
+        \draw[biasconnection] (bias.east) to[out=-20,in=180] (ym.west);
+
+        \node[font=\small\bfseries,text=ink] at (-2.8,-2.5) {$\mathbf{x}$};
+        \node[font=\small\bfseries,text=ink,fill=paper,inner sep=2pt] at (0,-2.5) {$\mathbf{W}$};
+        \node[font=\small\bfseries,text=ink] at (2.8,-2.5) {$\mathbf{y}$};
+      \end{tikzpicture}
+      \vspace{-0.15cm}
+      {\small
+      \[
+        \begin{aligned}
+          \mathbf{y}&=\mathbf{W}\mathbf{x}+\mathbf{b}\\[-0.2em]
+          \mathbf{x}&\in\mathbb{R}^{n},\quad \mathbf{y}\in\mathbb{R}^{m}\\[-0.2em]
+          \mathbf{W}&\in\mathbb{R}^{m\times n}
+        \end{aligned}
+      \]
+      }
+    \end{column}
+    \pause
+    \begin{column}{0.49\textwidth}
+      \begin{lstlisting}[
+        language=python,
+        basicstyle=\ttfamily\scriptsize,
+        keepspaces=true,
+        columns=fullflexible,
+        breaklines=true,
+        frame=single,
+        rulecolor=\color{muted!50}
+      ]
+# Matrix-vector product
+for i in range(M):
+    y[i] = 0
+    for j in range(N):
+        y[i] += W[i][j] * x[j]
+
+# Bias addition
+for i in range(M):
+    y[i] += b[i]
+      \end{lstlisting}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Schedules}
+  \vfill
+  \centering
+  \begin{tikzpicture}[
+    x=1cm,y=1cm,
+    codebox/.style={draw=ink,fill=muted!12,rounded corners=2pt,text width=4.12cm,minimum height=1.6cm,align=left,font=\scriptsize\ttfamily,inner xsep=5pt,inner ysep=5pt},
+    transform/.style={font=\normalsize\ttfamily,fill=paper,inner sep=1pt},
+    down/.style={-{Stealth[length=2mm]},thick,draw=ink}
+  ]
+    \node[codebox] at (2.3,2.0) {for i in range(128):\\\hspace*{1em}A[i] = B[i]};
+    \draw[down] (2.3,1.20) -- (2.3,0.88);
+    \node[transform] at (2.3,0.60) {split(i,[16,8])};
+    \draw[down] (2.3,0.30) -- (2.3,-0.10);
+    \node[codebox] at (2.3,-1.00) {for i in range(16):\\\hspace*{1em}for j in range(8):\\\hspace*{2em}A[i*8+j] = B[i*8+j]};
+
+    \node[codebox] at (7.0,2.0) {for i in range(8):\\\hspace*{1em}for k in range(8):\\\hspace*{2em}C[i,k] = A[i,k]};
+    \draw[down] (7.0,1.20) -- (7.0,0.88);
+    \node[transform] at (7.0,0.60) {reorder(k,i)};
+    \draw[down] (7.0,0.30) -- (7.0,-0.10);
+    \node[codebox] at (7.0,-1.00) {for k in range(8):\\\hspace*{1em}for i in range(8):\\\hspace*{2em}C[i,k] = A[i,k]};
+
+    \node[codebox] at (11.7,2.0) {for i in range(8):\\\hspace*{1em}T[i] = A[i] + 1\\for i in range(8):\\\hspace*{1em}B[i] = T[i] * 2};
+    \draw[down] (11.7,1.20) -- (11.7,0.88);
+    \node[transform] at (11.7,0.60) {inline(T)};
+    \draw[down] (11.7,0.30) -- (11.7,-0.10);
+    \node[codebox] at (11.7,-1.00) {for i in range(8):\\\hspace*{1em}B[i] = (A[i] + 1) * 2};
+  \end{tikzpicture}
+  \vfill
+\end{frame}
+
+\begin{frame}
+  \begin{itemize}
+    \item \centering We would like the schedules to make use of the architecture's vectorization.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Vectorization}
+  \begin{block}{}
+    \centering Can we enable vectorization in the schedules?
+  \end{block}
+  \pause
+  \vfill
+  \centering
+  \includegraphics[width=0.36\textwidth]{res/LLVM_logo.png}
+  \vfill
+\end{frame}
+
+\begin{frame}{Intrinsics}
+  \centering
+  \includegraphics[width=0.95\linewidth,height=0.78\textheight,keepaspectratio]{res/vfmadd_llvm_intrinsic.pdf}
+\end{frame}
+
+
+
+\begin{frame}[fragile]{Vectorized fully connected (1/2)}
+  \begin{lstlisting}[
+    language=python,
+    basicstyle=\ttfamily\tiny,
+    keywordstyle=\color{blue!70!black}\bfseries,
+    commentstyle=\color{muted}\itshape,
+    stringstyle=\color{accent},
+    keepspaces=true,
+    columns=fullflexible,
+    breaklines=false,
+    showstringspaces=false,
+    frame=single,
+    rulecolor=\color{muted!50}
+  ]
+def fused_matmul_add(A, W, bias, Y):
+    # A: [B, M, K]
+    # W: [B, K, N]
+    # bias: [N]
+    # Y: [B, M, N]
+    # Intermediate matrix
+    C = allocate(B, M, N)
+    # 1. Matrix Multiplication
+    parallel for b in range(B):
+        for i in range(M):
+            for j in range(0, N, 8):
+                acc = [0.0] * 8
+                # Load K contiguous values from A
+                vec_A = LLVM("llvm.riscv.vle", A[b, i, 0:K])
+                # Compute 8 dot products
+                for col in range(8):
+                    # Strided load from W
+                    vec_W = LLVM("llvm.riscv.vlse", W[b, 0:K, j + col])
+                    # Element-wise vector multiplication
+                    product = LLVM("llvm.riscv.vfmul", vec_A, vec_W)
+                    # Vector reduction with accumulator
+                    acc_vec = LLVM("llvm.riscv.vfredusum", product, acc[col])
+                    # Extract scalar result
+                    acc[col] = LLVM("llvm.riscv.vfmv.f.s", acc_vec)
+                # Store intermediate results
+                for col in range(8):
+                    C[b, i, j + col] = acc[col]
+  \end{lstlisting}
+\end{frame}
+
+\begin{frame}[fragile]{Vectorized fully connected (2/2)}
+  \begin{lstlisting}[
+    language=python,
+    basicstyle=\ttfamily\tiny,
+    keywordstyle=\color{blue!70!black}\bfseries,
+    commentstyle=\color{muted}\itshape,
+    stringstyle=\color{accent},
+    keepspaces=true,
+    columns=fullflexible,
+    breaklines=false,
+    showstringspaces=false,
+    frame=single,
+    rulecolor=\color{muted!50}
+  ]
+    # 2. Vectorized Bias Addition
+    parallel for b in range(B):
+        for i in range(M):
+            for j in range(0, N, 64):
+                # Load intermediate results
+                vec_C = LLVM("llvm.riscv.vle", C[b, i, j:j+64])
+                # Load bias
+                vec_bias = LLVM("llvm.riscv.vle", bias[j:j+64])
+                # Vector addition
+                vec_Y = LLVM("llvm.riscv.vfadd", vec_C, vec_bias)
+                # Store output
+                LLVM("llvm.riscv.vse", Y[b, i, j:j+64], vec_Y)
+  \end{lstlisting}
+\end{frame}
+
+
+\begin{frame}{Why specialized compilers?}
+  \begin{itemize}
+    \item General-purpose compilers deal with memory and arithmetic; they cannot use the knowledge that we are dealing with neural networks to infer optimal reorderings or tiling.
+    \item The schedule space is huge, and a classic compiler applies fixed rules instead of exploring it.
+    \item Automatic vectorization is not good at finding patterns.
+  \end{itemize}
+\end{frame}
+
+\section{TVM}
+
+\begin{frame}{A compiler for our problem}
+  \begin{columns}[c,onlytextwidth]
+    \begin{column}{0.45\textwidth}
+      \centering
+      \includegraphics[width=0.9\linewidth,height=0.7\textheight,keepaspectratio]{res/tvm.png}
+    \end{column}
+    \begin{column}{0.52\textwidth}
+      \begin{itemize}
+        \item Apache TVM is an open source compiler designed to accelerate neural network inference on any hardware.
+        \item We will automate schedule generation using probabilistic programs.
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Pipeline}
+  \centering
+  \includegraphics[width=\linewidth,height=0.80\textheight,keepaspectratio]{res/pipeline.pdf}
+\end{frame}
+
+\begin{frame}{MetaSchedule}
+  \begin{itemize}[<+->]
+    \item For each expression $e$ extracted from the computation graph, we want to find its best schedule $s^*$.
+    \item We define $g(e, s)$ as the low-level code generated by the compiler for expression $e$ using schedule $s$.
+    \item Let $f(x)$ be the time program $x$ takes to run on hardware.
+    \item Our goal is: $s^* = \arg\min_{s\in S_e} f(g(e,s))$
+    \item Running every program does not scale, so we will use $\hat f(x)$ as an estimate.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{MetaSchedule}
+  \begin{block}{What is $\hat f(x)$?}
+  \end{block}
+  \pause
+  \begin{itemize}[<+->]
+    \item In the context of the compiler, $g(e, s)$ is, for us, a specific AST.
+    \item Given the AST of $g(e, s)$, we extract features of that schedule such as loop structure, number of memory accesses, unrollings, vectorizations, etc.
+    \item We will use a classic Machine Learning model, in our case \textit{XGBoost}, to predict the result of running a program $g(e, s)$.
+    \item So $\hat f(x) \approx f(x)$, but how do we learn the patterns?
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{MetaSchedule}
+  \begin{columns}[c,onlytextwidth]
+    \begin{column}{0.35\textwidth}
+      \small
+      \begin{itemize}
+        \item Non-convex (discrete) search space.
+        \pause
+        \item We will perform an evolutionary search.
+        \item Population generated through crossover between measurements on real hardware and XGBoost predictions.
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.62\textwidth}
+      \centering
+      \includegraphics[width=\linewidth,height=0.76\textheight,keepaspectratio]{res/explorer.pdf}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{MetaSchedule}
+  \centering
+  \resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[x=1pt,y=-1pt,
+  >={Stealth[length=10pt,width=8pt]},
+  flow/.style={draw=gray!77, line width=1.6pt, -{Stealth[length=10pt,width=8pt]}},
+  feedback/.style={draw=black!85, line width=1.65pt, dash pattern=on 6pt off 5pt, -{Stealth[length=10pt,width=8pt]}},
+  item/.style={font=\sffamily\fontsize{20}{23}\selectfont, inner sep=0pt},
+  lab/.style={font=\sffamily\fontsize{20}{24}\selectfont, inner sep=0pt},
+  mathlab/.style={font=\fontsize{23}{26}\selectfont, inner sep=0pt}]
+
+% The bounding box keeps the horizontal aspect of the original figure.
+\path[use as bounding box] (25,12) rectangle (906,214);
+
+% Approximate original colors.
+\definecolor{boxgray}{RGB}{230,230,230}
+\definecolor{boxblue}{RGB}{178,213,250}
+\definecolor{boxpink}{RGB}{252,180,248}
+\definecolor{boxgreen}{RGB}{175,255,179}
+
+% Arrows (behind the blocks).
+\draw[flow] (186,97) -- (255,121);
+\draw[flow] (193,144) -- (222,144);
+\draw[flow] (324,121) -- (324,93);
+\draw[flow] (389,75) -- (472,75);
+\draw[flow] (634,75) -- (663,75);
+\draw[flow] (425,142) -- (473,142);
+\draw[flow] (634,141) -- (663,141);
+\draw[draw=gray!77, line width=1.5pt,
+  dash pattern=on 6pt off 5pt,
+  -{Stealth[length=10pt,width=8pt]}] (484,94) -- (394,120);
+\draw[feedback] (730,161) .. controls (600,209) and (474,224) .. (338,159);
+
+% Gray boxes on the left.
+\fill[boxgray] (55,60) rectangle (195,102);
+\fill[boxgray] (55,122) -- (195,122) -- (195,166)
+    .. controls (151,162) and (103,172) .. (55,168) -- cycle;
+
+% Colored blocks.
+\fill[boxblue,rounded corners=6pt] (221,120) rectangle (426,162);
+\fill[boxblue,rounded corners=6pt] (473,54) rectangle (635,95);
+\fill[boxblue,rounded corners=6pt] (663,54) rectangle (884,95);
+\fill[boxpink,rounded corners=6pt] (473,120) rectangle (635,162);
+\fill[boxgreen,rounded corners=6pt] (663,119) rectangle (884,161);
+
+% Database as an elliptic cylinder.
+\fill[white] (263,60) -- (263,88)
+  arc[start angle=180,end angle=360,x radius=63pt,y radius=5pt]
+  -- (389,60) -- cycle;
+\draw[black!75,line width=1.2pt] (263,60) -- (263,88)
+  arc[start angle=180,end angle=360,x radius=63pt,y radius=5pt] -- (389,60);
+\draw[black!75,line width=1.2pt] (326,60) ellipse [x radius=63pt,y radius=5pt];
+
+% Text of each block.
+\node[item] at (125,81) {Expression};
+\node[item,align=center] at (125,144) {Schedule\\Space};
+\node[item] at (324,141) {Exploration Module};
+\node[item] at (554,75) {Cost Model};
+\node[item] at (774,75) {Objective Function};
+\node[item] at (554,141) {Code Generator};
+\node[item] at (774,141) {Hardware};
+\node[mathlab] at (326,76) {$\mathcal{D}$};
+
+% Outer annotations and formulas.
+\node[mathlab] at (40,80) {$e$};
+\node[mathlab] at (40,145) {$S_e$};
+\node[lab] at (326,38) {history data};
+\node[mathlab] at (554,34) {$\hat{f}(x)$};
+\node[lab,anchor=west] at (335,106) {update};
+\node[mathlab] at (449,122) {$e,s$};
+\node[mathlab] at (554,180) {$x=g(e,s)$};
+\node[mathlab] at (766,180) {$f(x)$};
+\node[lab] at (292,190) {experiment feedback};
+\end{tikzpicture}%
+}
+\end{frame}
+
+\begin{frame}
+  \begin{itemize}
+    \item The schedule explorer of $S_e$ must be able to generate this previously defined, potentially large search space.
+    \item To do this, we will use the fact that our intermediate language (TIR) is a probabilistic language.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Stochastic schedule generation}
+  \framesubtitle{Reference: \href{https://arxiv.org/abs/2205.13603}{Tensor Program Optimization with Probabilistic Programs}}
+  \centering
+  \begin{adjustbox}{width=\linewidth, max totalheight=0.78\textheight}
+  \begin{tikzpicture}[
+      font=\scriptsize\ttfamily,
+      prog/.style={draw=black!60, inner sep=1.5pt},
+      apply/.style={draw=black!70, dashed, inner sep=0.5pt},
+      applylbl/.style={font=\scriptsize\sffamily, anchor=north east,
+                       inner sep=2pt},
+      pasoflecha/.style={-{Latex[length=2.6mm, width=3.2mm]},
+                         line width=2.4pt, draw=blue!35},
+      title/.style={font=\small\sffamily\bfseries, anchor=west},
+      boxlbl/.style={font=\footnotesize\sffamily, text=black!75,
+                     anchor=south west, inner sep=1pt},
+      steplbl/.style={font=\footnotesize, text=ssTransf, sloped, above=2pt},
+  ]
+      % ==================================================================
+      % Probabilistic program
+      % ==================================================================
+      \node[title] at (0,0.45) {Probabilistic program};
+      \node[prog, ss code=6.6cm] (pp) at (0,0) {%
+          def probabilistic\_program():\\
+          \ssI{1}\ssCom{ \ssPaso{1} Loop tiling for Dense}\\
+          \ssI{1}\ssSmp{$\theta_0, \theta_1 \sim$ Sample-Tile(i, parts=2)}\\
+          \ssI{1}\ssSmp{$\theta_2, \theta_3 \sim$ Sample-Tile(j, parts=2)}\\
+          \ssI{1}\ssTrf{i0, i1 = Split(i, [$\theta_0$, $\theta_1$])}\\
+          \ssI{1}\ssTrf{j0, j1 = Split(j, [$\theta_2$, $\theta_3$])}\\
+          \ssI{1}\ssTrf{Reorder(i0, j0, i1, j1)}\\[3pt]
+          \ssI{1}\ssCom{ \ssPaso{2} ReLU fusion}\\
+          \ssI{1}\ssSmp{$\theta_{\mathrm{ReLU}} \sim$ Sample-Compute-Location(ReLU)}\\
+          \ssI{1}\ssTrf{Compute-At(ReLU, $\theta_{\mathrm{ReLU}}$)}
+      };
+
+      % Legend
+      \node[anchor=west, font=\footnotesize\sffamily, align=left]
+          at ([xshift=0.6cm]pp.east) {%
+          \textcolor{ssMuestreo}{\rule{6pt}{6pt}}~random variable sampling\\[2pt]
+          \textcolor{ssTransf}{\rule{6pt}{6pt}}~program transformation};
+
+  \end{tikzpicture}
+  \end{adjustbox}
+\end{frame}
+
+\begin{frame}{Stochastic schedule generation}
+  \framesubtitle{Reference: \href{https://arxiv.org/abs/2205.13603}{Tensor Program Optimization with Probabilistic Programs}}
+  \centering
+  \begin{adjustbox}{width=\linewidth, max totalheight=0.78\textheight}
+  \begin{tikzpicture}[
+      font=\scriptsize\ttfamily,
+      prog/.style={draw=black!60, inner sep=1.5pt},
+      apply/.style={draw=black!70, dashed, inner sep=0.5pt},
+      applylbl/.style={font=\scriptsize\sffamily, anchor=north east,
+                       inner sep=2pt},
+      pasoflecha/.style={-{Latex[length=2.6mm, width=3.2mm]},
+                         line width=2.4pt, draw=blue!35},
+      title/.style={font=\small\sffamily\bfseries, anchor=west},
+      boxlbl/.style={font=\footnotesize\sffamily, text=black!75,
+                     anchor=south west, inner sep=1pt},
+      steplbl/.style={font=\footnotesize, text=ssTransf, sloped, above=2pt},
+      ssline/.style={anchor=north west, inner sep=0pt,
+                     text height=6.5pt, text depth=3pt},
+      ssguide/.style={draw=black!25, line width=0.4pt},
+  ]
+      % ==================================================================
+      % One execution of the probabilistic program
+      % ==================================================================
+      \node[title] at (0,-4.75) {Stochastic transformation};
+
+      % Initial program e0
+      \node[ss code] (d0) at (0,-6.1) {%
+          \ssCom{ Dense:}\\
+          for i in range(512):\\
+          \ssI{1}for j in range(256):\\
+          \ssI{2}for k in range(16):\\
+          \ssI{3}C[...] += ...};
+      \node[ss code] (r0) at (d0.south west) {%
+          \ssCom{ ReLU:}\\
+          for i\ssQ{} in range(512):\\
+          \ssI{1}for j\ssQ{} in range(256):\\
+          \ssI{2}D[...] = ...};
+      \node[prog, fit=(d0)(r0)] (e0) {};
+      \node[apply, fit=(d0)] (a1) {};
+      \node[applylbl] at (a1.north east) {Apply \ssPaso{1}};
+      \node[boxlbl] at (e0.north west) {Initial program $e_0$};
+
+      % Program after step 1
+      \node[ss code] (d1) at (6.1,-6.1) {%
+          \ssCom{ Dense:}\\
+          for i0, j0 in grid($\theta_0$, $\theta_2$):\\
+          \ssI{1}for i1, j1 in grid($\theta_1$, $\theta_3$):\\
+          \ssI{2}for k in range(16):\\
+          \ssI{3}C[...] += ...};
+      \node[ss code] (r1) at (d1.south west) {%
+          \ssCom{ ReLU:}\\
+          for i\ssQ{} in range(512):\\
+          \ssI{1}for j\ssQ{} in range(256):\\
+          \ssI{2}D[...] = ...};
+      \node[prog, fit=(d1)(r1)] (e1) {};
+      \node[apply, fit=(r1)] (a2) {};
+      \node[applylbl] at (a2.north east) {Apply \ssPaso{2}};
+      \node[boxlbl] at (e1.north west) {After step \ssPaso{1}};
+
+      \draw[pasoflecha] ([xshift=3pt]e0.east) -- ([xshift=-3pt]e0.east -| e1.west);
+
+      % Variants after step 2
+      \coordinate (vA) at (13.0,-5.25);
+      \ssL{A1}{vA}{1}{0}{\ssCom{ deep fusion, under j1}}
+      \ssL{A2}{vA}{2}{0}{for i0, j0 in grid($\theta_0$, $\theta_2$):}
+      \ssL{A3}{vA}{3}{1}{for i1, j1 in grid($\theta_1$, $\theta_3$):}
+      \ssL{A4}{vA}{4}{2}{for k in range(16):}
+      \ssL{A5}{vA}{5}{3}{C[...] += ...}
+      \ssL{A6}{vA}{6}{2}{\ssTrf{for i\ssQ{}, j\ssQ{} in grid($\theta_4$, $\theta_5$):}}
+      \ssL{A7}{vA}{7}{3}{\ssTrf{D[...] = ...}}
+      \ssCaja{deep}{vA}{7}
+      \ssG{vA}{0}{3}{7}
+      \ssG{vA}{1}{4}{7}
+      \ssG{vA}{2}{5}{5}
+      \ssG{vA}{2}{7}{7}
+      \node[boxlbl] at (deep.north west) {Variant A: fused Dense + ReLU};
+
+      \coordinate (vB) at (13.0,-8.75);
+      \ssL{B1}{vB}{1}{0}{\ssCom{ shallow fusion, under j0}}
+      \ssL{B2}{vB}{2}{0}{for i0, j0 in grid($\theta_0$, $\theta_2$):}
+      \ssL{B3}{vB}{3}{1}{for i1, j1 in grid($\theta_1$, $\theta_3$):}
+      \ssL{B4}{vB}{4}{2}{for k in range(16):}
+      \ssL{B5}{vB}{5}{3}{C[...] += ...}
+      \ssL{B6}{vB}{6}{1}{\ssTrf{for i\ssQ{}, j\ssQ{} in grid($\theta_4$, $\theta_5$):}}
+      \ssL{B7}{vB}{7}{2}{\ssTrf{D[...] = ...}}
+      \ssCaja{shallow}{vB}{7}
+      \ssG{vB}{0}{3}{7}
+      \ssG{vB}{1}{4}{5}
+      \ssG{vB}{2}{5}{5}
+      \ssG{vB}{1}{7}{7}
+      \node[boxlbl] at (shallow.north west) {Variant B: fused Dense + ReLU};
+
+      \draw[pasoflecha] ([xshift=3pt, yshift=6pt]e1.east) --
+          node[steplbl] {$\theta_{\mathrm{ReLU}} = j_1$}
+          ([xshift=-3pt]deep.west);
+      \draw[pasoflecha] ([xshift=3pt, yshift=-6pt]e1.east) --
+          node[steplbl] {$\theta_{\mathrm{ReLU}} = j_0$}
+          ([xshift=-3pt]shallow.west);
+  \end{tikzpicture}
+  \end{adjustbox}
+\end{frame}
+
+\section{Activation functions}
+
+\begin{frame}
+  \begin{itemize}
+    \item \centering Neural networks have nonlinear activation functions, which are hard to vectorize.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Activation function}
+  \centering
+  \begin{tikzpicture}[
+    x=1cm,y=1cm,
+    input/.style={circle,fill=ink,inner sep=1.5pt},
+    sum/.style={circle,draw=ink,fill=paper,minimum size=1.35cm,inner sep=0pt,font=\Large},
+    flow/.style={-{Stealth[length=2mm]},thick,draw=ink}
+  ]
+    \draw[dashed,thick,muted] (1.1,0) ellipse (3.3cm and 2.2cm);
+
+
+    \node[input] (inputone) at (-5.35,1.45) {};
+    \node[anchor=east] at (-5.50,1.45) {$x_1$};
+    \node[input] (inputtwo) at (-5.35,0.72) {};
+    \node[anchor=east] at (-5.50,0.72) {$x_2$};
+    \node[input] (inputthree) at (-5.35,0) {};
+    \node[anchor=east] at (-5.50,0) {$x_3$};
+    \node[font=\large] at (-5.35,-0.72) {$\vdots$};
+    \node[input] (inputn) at (-5.35,-1.45) {};
+    \node[anchor=east] at (-5.50,-1.45) {$x_n$};
+
+    \node[sum] (sum) at (-1.05,0) {$\sum$};
+
+    \draw[flow] (inputone) -- (sum.west);
+    \draw[flow] (inputtwo) -- (sum.west);
+    \draw[flow] (inputthree) -- (sum.west);
+    \draw[flow] (inputn) -- (sum.west);
+    \draw[flow] (sum.east) -- node[midway,above] {$S_j$} (1.30,0);
+
+    \fill[paper] (1.30,-0.62) rectangle (3.20,0.62);
+    \draw[draw=ink] (1.30,-0.62) rectangle (3.20,0.62);
+    \draw[muted] (1.42,0) -- (3.08,0);
+    \draw[densely dashed,muted] (2.25,-0.52) -- (2.25,0.52);
+    \draw[thick,accent] (1.45,-0.38)
+      .. controls (2.00,-0.38) and (2.06,-0.32) .. (2.25,-0.06)
+      .. controls (2.44,0.20) and (2.38,0.38) .. (3.05,0.38);
+    \node[align=center,font=\small] at (2.25,1.25) {Activation\\function};
+    \draw[flow] (3.20,0) -- node[pos=0.48,above] {$O_j$} (5.55,0);
+  \end{tikzpicture}
+\end{frame}
+
+\begin{frame}{Softmax}
+  \begin{columns}[c,onlytextwidth]
+    \begin{column}{0.37\textwidth}
+      \centering
+      \includegraphics[width=\linewidth,height=0.80\textheight,keepaspectratio]{res/attention_block_diagram.png}
+    \end{column}
+    \begin{column}{0.60\textwidth}
+      \small
+      For an input vector \(\mathbf{z}=(z_1,z_2,\dots,z_K)\) of length \(K\), the standard softmax function for class \(i\) is:
+      \[
+        \text{softmax}(\mathbf{z})_i =
+        \frac{e^{z_i}}{\sum_{j=1}^{K}e^{z_j}}
+      \]
+      \\
+      \pause
+      \begin{itemize}
+        \item Vectorizable?
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\section{Polynomial approximations}
+
+\begin{frame}{Vectorizing the exponential function}
+  \centering
+  \resizebox{\textwidth}{!}{%
+  \begin{tikzpicture}[
+      font=\small,
+      >=Latex,
+      flow/.style={-Latex, very thick, draw=black!70},
+      loop/.style={-Latex, thick, draw=blue!65!black, rounded corners=4pt},
+      smallflow/.style={-{Latex[length=1.8mm,width=1.2mm]},
+                        very thick, draw=black!70},
+      smallloop/.style={-{Latex[length=1.8mm,width=1.2mm]},
+                        thick, draw=blue!65!black, rounded corners=4pt},
+      cell/.style={draw=black!70, minimum width=0.95cm, minimum height=0.55cm,
+                   inner sep=0pt, fill=white},
+      active/.style={cell, fill=orange!35},
+      vectorcell/.style={cell, fill=teal!16},
+      operation/.style={draw=black!70, rounded corners=3pt, align=center,
+                        fill=blue!7, minimum width=4.1cm,
+                        minimum height=0.58cm, inner sep=3pt},
+      note/.style={align=center, font=\footnotesize, text=black!75}
+    ]
+    \path[use as bounding box] (-0.4,-3.24) rectangle (17.2,1.0);
+
+    \begin{scope}
+      \node[font=\small\bfseries, align=center] at (4.0,0.78)
+          {LLVM autovectorization: one element at a time};
+
+      \node[active, minimum width=1.55cm] (lin0) at (1.675,0) {$x_i$};
+      \node[cell, minimum width=1.55cm] (lin1) at (3.225,0) {$x_{i+1}$};
+      \node[cell, minimum width=1.55cm] (lin2) at (4.775,0) {$\cdots$};
+      \node[cell, minimum width=1.55cm] (lin3) at (6.325,0) {$x_{i+VL-1}$};
+
+      \node[active, minimum width=1.55cm] (scalar) at (1.675,-0.85) {$x_i$};
+      \draw[smallflow] (lin0.south) -- node[right, note]
+          {extract scalar element} (scalar.north);
+      \node[anchor=west, align=left, text=black!80] at (2.40,-0.85)
+          {$y_i \leftarrow e^{x_i}$};
+
+      \node[active, minimum width=1.55cm] (lout0) at (1.675,-1.75) {$y_i$};
+      \node[cell, minimum width=1.55cm] (lout1) at (3.225,-1.75) {$y_{i+1}$};
+      \node[cell, minimum width=1.55cm] (lout2) at (4.775,-1.75) {$\cdots$};
+      \node[cell, minimum width=1.55cm] (lout3) at (6.325,-1.75) {$y_{i+VL-1}$};
+      \draw[smallflow] (scalar.south) -- node[right, note] {insert $y_i$}
+          (lout0.north);
+
+      \node[cell, minimum width=1.55cm, opacity=0.62] (lshift0)
+          at (1.675,-2.82) {};
+      \node[active, minimum width=1.55cm, opacity=0.62] (lshift1)
+          at (3.225,-2.82) {$y_i$};
+      \node[cell, minimum width=1.55cm, opacity=0.62] (lshift2)
+          at (4.775,-2.82) {$\cdots$};
+      \node[cell, minimum width=1.55cm, opacity=0.62] (lshift3)
+          at (6.325,-2.82) {$y_{i+VL-2}$};
+      \draw[smallflow] (4.0,-2.03) -- node[right, note]
+          {\texttt{vslide1down}} (4.0,-2.34);
+
+      \draw[smallloop] (lshift0.west) -- ++(-0.55,0) -- ++(0,2.82)
+          -- (lin0.west);
+    \end{scope}
+
+    \draw[black!25, line width=0.7pt] (8.40,0.45) -- (8.40,-3.24);
+
+    \begin{scope}[shift={(8.80,0)}]
+      \node[font=\small\bfseries, align=center] at (4.0,0.78)
+          {Tensorized vectorization: $VL$ elements at once};
+
+      \node[vectorcell, minimum width=1.55cm] (rin0) at (1.675,0) {$x_i$};
+      \node[vectorcell, minimum width=1.55cm] (rin1) at (3.225,0) {$x_{i+1}$};
+      \node[vectorcell, minimum width=1.55cm] (rin2) at (4.775,0) {$\cdots$};
+      \node[vectorcell, minimum width=1.55cm] (rin3) at (6.325,0)
+          {$x_{i+VL-1}$};
+      \node[vectorcell, minimum width=1.55cm] (rout0) at (1.675,-1.82)
+          {$e^{x_i}$};
+      \node[vectorcell, minimum width=1.55cm] (rout1) at (3.225,-1.82)
+          {$e^{x_{i+1}}$};
+      \node[vectorcell, minimum width=1.55cm] (rout2) at (4.775,-1.82)
+          {$\cdots$};
+      \node[vectorcell, minimum width=1.55cm] (rout3) at (6.325,-1.82)
+          {$e^{x_{i+VL-1}}$};
+
+      \draw[very thick, draw=black!70] (4.0,-0.28) -- (4.0,-0.70);
+      \node at (4.0,-0.91) {$\vdots$};
+      \draw[flow] (4.0,-1.12) -- (4.0,-1.54);
+      \node[anchor=west, align=left, text=black!80] at (4.35,-0.82)
+          {vector polynomial approximation\\
+           $\mathbf{y}\leftarrow P_m(\mathbf{x})$};
+
+      \draw[loop] (rout0.west) -- ++(-0.55,0) -- ++(0,1.82)
+          -- (rin0.west);
+      \node[note, text=teal!60!black] at (4.0,-2.38)
+          {All active lanes compute $e^x$ concurrently};
+    \end{scope}
+  \end{tikzpicture}%
+  }
+\end{frame}
+
+
+\begin{frame}{Exponential function}
+  \small
+  \begin{itemize}
+    \item To approximate $e^x$, we first bring $x$ close to zero:
+      \[
+        k=\operatorname{round}\!\left(\frac{x}{\ln 2}\right),
+        \qquad
+        r=x-k\ln 2,
+        \qquad
+        r\in\left[-\frac{\ln 2}{2},\frac{\ln 2}{2}\right].
+      \]
+    \pause
+      \[
+        e^x=e^{k\ln 2+r}=2^k e^r.
+      \]
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Approximating $e^r$}
+  \small
+  \begin{itemize}
+    \item On the reduced interval, we approximate $e^r$ with a polynomial $P_m(r)$; its coefficients can be computed with the Remez algorithm:
+      \[
+        e^r\approx P_m(r)=c_0+c_1r+\cdots+c_mr^m.
+      \]
+    \pause
+    \item We evaluate it with Horner's scheme, using only additions and multiplications, which are ideal operations to vectorize:
+      \[
+        P_m(r)=c_0+r\bigl(c_1+r(\cdots+r c_m)\bigr).
+      \]
+    \pause
+    \item Finally:
+      \[
+        \boxed{e^x\approx 2^k P_m(r)},
+        \qquad
+        k=\operatorname{round}\!\left(\frac{x}{\ln 2}\right),\quad r=x-k\ln 2.
+      \]
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Algorithm}
+  \footnotesize
+  \textbf{Vectorized exponential}
+  \vspace{0.5em}
+  \begin{algorithmic}[1]
+    \Require Vector $\mathbf{a}$ has $n$ elements of type $\tau$
+    \Ensure Vector $\mathbf{b}$ approximates $e^{\mathbf{a}}$
+    \State $\mathbf{x} \gets \Call{Clamp}{\mathbf{a},x_{\min},x_{\max}}$
+    \State $\mathbf{k} \gets \Call{Round}{\mathbf{x}/\ln 2}$;
+    \State $\mathbf{r} \gets \mathbf{x}-\mathbf{k}\ln 2$
+    \State $\mathbf{p} \gets c_6$
+    \For{$j=5,4,\ldots,0$}
+      \State $\mathbf{p} \gets \mathbf{r}\odot\mathbf{p}+c_j$
+    \EndFor
+    \State \Return $\mathbf{p}\odot 2^{\mathbf{k}}$
+  \end{algorithmic}
+\end{frame}
+
+\section{Results}
+
+% Slide with QEMU reductions
+\begin{frame}{QEMU}
+  \centering
+  \includegraphics[width=\linewidth,height=0.10\textheight,keepaspectratio]{res/qemu/operator_hits_legend.pdf}
+  \vspace{0.2em}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.48\textwidth}
+      \centering
+      {\footnotesize\bfseries VLEN = 128}\par\vspace{0.15em}
+      \includegraphics[width=\linewidth,height=0.62\textheight,keepaspectratio]{res/qemu/operator_hits_vlen128.pdf}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \centering
+      {\footnotesize\bfseries VLEN = 256}\par\vspace{0.15em}
+      \includegraphics[width=\linewidth,height=0.62\textheight,keepaspectratio]{res/qemu/operator_hits_vlen256.pdf}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{QEMU}
+  \centering
+  \includegraphics[width=\linewidth,height=0.10\textheight,keepaspectratio]{res/qemu/operator_hits_legend.pdf}
+  \vspace{0.2em}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.48\textwidth}
+      \centering
+      {\footnotesize\bfseries VLEN = 512}\par\vspace{0.15em}
+      \includegraphics[width=\linewidth,height=0.62\textheight,keepaspectratio]{res/qemu/operator_hits_vlen512.pdf}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \centering
+      {\footnotesize\bfseries VLEN = 1024}\par\vspace{0.15em}
+      \includegraphics[width=\linewidth,height=0.62\textheight,keepaspectratio]{res/qemu/operator_hits_vlen1024.pdf}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+
+% Improved times per operator
+\begin{frame}[c]{Banana Pi BPI-F3}
+  \makebox[\linewidth][c]{%
+    \includegraphics[width=\linewidth,height=0.90\textheight,keepaspectratio,trim=78bp 163bp 98bp 172bp,clip]{res/banana_board.jpeg}%
+  }
+\end{frame}
+
+\begin{frame}[c]{Banana Pi BPI-F3}
+  \makebox[\linewidth][c]{%
+    \includegraphics[width=\linewidth,height=0.85\textheight,keepaspectratio]{res/bpi-f3_sch.png}%
+  }
+\end{frame}
+
+\newcommand{\floatingtimebars}[1]{%
+  \addplot[fill={rgb,255:red,143;green,179;blue,217}]
+    table[x expr=\coordindex,y=scalar,y error=scalar_std,col sep=comma]
+    {res/data/banana_operators/times_#1.csv};
+  \addplot[fill={rgb,255:red,230;green,159;blue,0}]
+    table[x expr=\coordindex,y=original,y error=original_std,col sep=comma]
+    {res/data/banana_operators/times_#1.csv};
+  \addplot[fill={rgb,255:red,85;green,168;blue,104}]
+    table[x expr=\coordindex,y=rvv,y error=rvv_std,col sep=comma]
+    {res/data/banana_operators/times_#1.csv};
+}
+
+\begin{frame}[c]{Isolated operators}
+  \centering
+  \pgfplotsset{
+    floating operator times/.style={
+      scale only axis,
+      width=\dimexpr\linewidth-38pt\relax,
+      height=2.25cm,
+      font=\footnotesize,
+      ybar=0.7pt,
+      bar width=5pt,
+      xmin=-0.5, xmax=6.5,
+      ymin=0, ymax=12,
+      ytick={0,4,8,12},
+      ylabel={Median time [ms]},
+      xtick={0,...,6},
+      enlarge x limits=false,
+      axis lines=box,
+      tick align=outside,
+      ymajorgrids=true,
+      grid style={solid,opacity=0},
+      every axis plot/.append style={draw=black,line width=0.4pt},
+      /pgfplots/error bars/y dir=both,
+      /pgfplots/error bars/y explicit,
+      /pgfplots/error bars/error bar style={line width=0.4pt},
+      /pgfplots/error bars/error mark options={mark size=1.3pt,line width=0.4pt}
+    }
+  }
+  \begin{tikzpicture}
+    \begin{axis}[
+      floating operator times,
+      name=floattimes,
+      xticklabels=\empty,
+      legend style={
+        at={(0.5,1.08)},anchor=south,draw=none,
+        font=\scriptsize,cells={anchor=west},
+        /tikz/every even column/.append style={column sep=2pt}
+      },
+      legend columns=3
+    ]
+      \floatingtimebars{float32}
+      \legend{Scalar,Auto-vectorized,Tensorized (ours)}
+      \node[anchor=north west,inner sep=2pt]
+        at (rel axis cs:0.02,0.98) {\texttt{float32}};
+    \end{axis}
+    \begin{axis}[
+      floating operator times,
+      at={(floattimes.south west)},anchor=north west,
+      yshift=-0.35cm,
+      xticklabels={add,neg,exp,log,sigmoid,tanh,erf},
+      x tick label style={font=\scriptsize}
+    ]
+      \floatingtimebars{float64}
+      \node[anchor=north west,inner sep=2pt]
+        at (rel axis cs:0.02,0.98) {\texttt{float64}};
+    \end{axis}
+  \end{tikzpicture}
+\end{frame}
+
+
+% Improvements in the neural networks
+\begin{frame}{Neural networks}
+  \centering
+  \begin{tikzpicture}
+    \begin{axis}[
+      scale only axis,
+      width=\dimexpr\linewidth-42pt\relax,
+      height=4.1cm,
+      ybar=1pt,
+      ymode=log,
+      log basis y=10,
+      ymin=1,
+      ymax=1000000,
+      ytick={1,100,10000,1000000},
+      yticklabels={$10^0$,$10^2$,$10^4$,$10^6$},
+      ylabel={Mean execution time (ms)},
+      ylabel style={font=\scriptsize},
+      xmin=-0.5,
+      xmax=6.5,
+      xtick={0,...,6},
+      xticklabels={Anomaly D.,DistilBERT,LSTM,MobileLLM,MobileViT,ResNet-18,TinyBERT},
+      tick label style={font=\scriptsize},
+      x tick label style={font=\scriptsize,rotate=40,anchor=north east},
+      enlarge x limits=false,
+      bar width=4pt,
+      unbounded coords=jump,
+      ymajorgrids=true,
+      grid style={solid,opacity=0},
+      legend style={
+        at={(0.5,1.03)},
+        anchor=south,
+        draw=none,
+        font=\scriptsize,
+        cells={anchor=west},
+        /tikz/every even column/.append style={column sep=3pt}
+      },
+      legend columns=3,
+      every axis plot/.append style={line width=0.5pt,draw=black},
+      /pgfplots/error bars/y dir=both,
+      /pgfplots/error bars/y explicit,
+      /pgfplots/error bars/error bar style={line width=0.4pt},
+      /pgfplots/error bars/error mark options={mark size=1.2pt,line width=0.4pt}
+    ]
+      \addplot[
+        fill={rgb,255:red,143;green,179;blue,217},
+        /pgfplots/error bars/y dir=both,
+        /pgfplots/error bars/y explicit
+      ] table[x expr=\coordindex,y=non_tuned_mean,y error=non_tuned_std,col sep=comma]
+        {res/data/models_times/summary.csv};
+      \addlegendentry{Non Tuned}
+      \addplot[
+        fill={rgb,255:red,230;green,159;blue,0},
+        /pgfplots/error bars/y dir=both,
+        /pgfplots/error bars/y explicit
+      ] table[x expr=\coordindex,y=tuned_old_mean,y error=tuned_old_std,col sep=comma]
+        {res/data/models_times/summary.csv};
+      \addlegendentry{Tuned (Old)}
+      \addplot[
+        fill={rgb,255:red,85;green,168;blue,104},
+        /pgfplots/error bars/y dir=both,
+        /pgfplots/error bars/y explicit
+      ] table[x expr=\coordindex,y=tuned_mean,y error=tuned_std,col sep=comma]
+        {res/data/models_times/summary.csv};
+      \addlegendentry{Tuned (Ours)}
+      \node[
+        rotate=90,
+        anchor=west,
+        font=\scriptsize\bfseries,
+        text=accent,
+        inner sep=1pt
+      ] at (rel axis cs:0.19,0.04) {Runtime Error};
+    \end{axis}
+  \end{tikzpicture}
+\end{frame}
+
+
+
+\begin{frame}[plain]
+\frametitle{The End}
+
+\begin{center}
+\begin{tiny}?\end{tiny}
+\begin{scriptsize}?\end{scriptsize}
+\begin{footnotesize}?\end{footnotesize}
+\begin{small}?\end{small}
+?
+\begin{large}?\end{large}
+\begin{Large}?\end{Large}
+\begin{huge}?\end{huge}
+\begin{Huge}?\end{Huge}
+\begin{huge}?\end{huge}
+\begin{Large}?\end{Large}
+\begin{large}?\end{large}
+?
+\begin{small}?\end{small}
+\begin{footnotesize}?\end{footnotesize}
+\begin{scriptsize}?\end{scriptsize}
+\begin{tiny}?\end{tiny}
+
+\end{center}
+\end{frame}
+
+\end{document}
+

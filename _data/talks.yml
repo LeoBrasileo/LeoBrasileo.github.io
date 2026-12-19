@@ -1,0 +1,12 @@
+# One entry per talk, newest first.
+#   title, event, date, pdf: required
+#   subtitle, event_url, location, language, video: optional
+- title: "Optimizing neural networks from the compiler"
+  subtitle: "High-performance computing for RISC-V"
+  event: "JCC 2026"
+  event_url: "https://jcc.dcc.fceia.unr.edu.ar/"
+  location: "Rosario, Argentina"
+  date: 2026-10-22
+  language: "Spanish"
+  pdf: "/talks/2026_JCC_Tvm/main.pdf"
+  video: "https://www.youtube.com/watch?v=w6CnrAfL0qY"
