@@ -1,6 +1,20 @@
 title: Leonel Braginski
 url: "https://braginskileonel.com"
 baseurl: ""
+description: "Leonel Braginski. Interested in Compilers, ML and HPC."
+author: Leonel Braginski
+lang: en
+
+plugins:
+ - jekyll-remote-theme
+ - jekyll-seo-tag
+ - jekyll-sitemap
+
+social:
+  name: Leonel Braginski
+  links:
+   - https://github.com/LeoBrasileo
+   - https://www.linkedin.com/in/leonel-braginski
 
 markdown: kramdown
 remote_theme: ankitsultana/researcher@gem
@@ -30,6 +44,10 @@ nav:
 permalink: /blog/:title/
 
 defaults:
+ - scope:
+     path: ""
+   values:
+     image: /leonel.jpg
  - scope:
      path: ""
      type: "posts"

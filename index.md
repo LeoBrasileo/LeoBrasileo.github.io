@@ -5,9 +5,9 @@ title: Leonel Braginski
 
 # About Me
 
-<img class="profile-picture" src="leonel.jpg">
+<img class="profile-picture" src="leonel.jpg" alt="Leonel Braginski">
 
-Hi! I am a Computer Scientist from the University of Buenos Aires (UBA) && Software Developer.
+Hi! I am Leonel Braginski, a Computer Scientist from the University of Buenos Aires (UBA) && Software Developer.
 
 I am interested in Compilers development, ML and HPC.
 
