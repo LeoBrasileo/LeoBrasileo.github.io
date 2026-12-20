@@ -1,0 +1,16 @@
+---
+layout: default
+title: Blog - Leonel Braginski
+permalink: /blog/
+---
+{% comment %}
+Every post is shown in full, newest first. Keep this file .html: post.content is
+already rendered, and a .md page would run it through kramdown a second time.
+{% endcomment %}
+{% for post in site.posts %}
+{% include article.html post=post body=post.content %}
+{% else %}
+<h1>Blog</h1>
+<p>No posts yet.</p>
+{% endfor %}
+{% if site.posts.size > 0 %}{% include mathjax.html %}{% endif %}

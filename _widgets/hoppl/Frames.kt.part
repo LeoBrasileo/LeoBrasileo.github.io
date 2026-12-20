@@ -1,0 +1,16 @@
+
+// ---- appended by _widgets/hoppl/build.sh: lets the web page watch the stacks ----
+
+var onStep: ((M) -> Unit)? = null
+
+/** (kind, description) of a frame; lives here because the frame classes are private to this file. */
+fun describeFrame(f: Frame): Pair<String, String> = when (f) {
+    is Ev -> "eval" to hoppl.formToString(f.expr)
+    is Discard -> "discard" to "discard"
+    is LetK -> "let" to "bind ${(f.binds[2 * f.i] as Symbol).name}"
+    is IfK -> "if" to "choose branch"
+    is CallK -> "call" to "call with ${f.n} arg${if (f.n == 1) "" else "s"}"
+    is SampleK -> "sample" to "sample"
+    is ObserveK -> "observe" to "observe"
+    else -> "other" to f.toString()
+}

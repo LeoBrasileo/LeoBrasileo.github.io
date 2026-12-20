@@ -1,0 +1,54 @@
+.post + .post {
+    margin-top: 60px;
+    padding-top: 30px;
+    border-top: 1px solid #cccccc;
+}
+.post-title {
+    margin-bottom: 4px;
+}
+.content .post-title a {
+    color: $text-color;
+}
+.post-subtitle {
+    font-style: italic;
+}
+.post-meta {
+    color: $nav-color;
+}
+.post-body {
+    margin-top: 24px;
+    line-height: 1.5;
+
+    pre, mjx-container[display="true"] {
+        overflow-x: auto;
+        overflow-y: hidden;
+    }
+    pre {
+        padding: 10px 12px;
+        background-color: #f0f0f0;
+    }
+    code {
+        font-family: "Inconsolata", monospace;
+    }
+    :not(pre) > code {
+        padding: 1px 4px;
+        background-color: #ececec;
+    }
+    figure {
+        margin: 24px 0;
+        text-align: center;
+    }
+    figcaption {
+        color: $nav-color;
+        font-size: 0.9em;
+    }
+    .widget {
+        margin: 24px 0;
+        padding: 16px;
+        border: 1px solid #cccccc;
+        background-color: white;
+    }
+    canvas, svg, iframe {
+        max-width: 100%;
+    }
+}

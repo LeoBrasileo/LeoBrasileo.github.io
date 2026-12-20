@@ -21,6 +21,20 @@ nav:
    link: "/"
  - name: "talks"
    link: "/talks/"
+ #- name: "blog"
+  # link: "/blog/"
+ - name: "contact"
+   link: "/contact/"
+
+# Posts live in _posts/YYYY-MM-DD-slug.md (see _drafts/example.md for a template)
+permalink: /blog/:title/
+
+defaults:
+ - scope:
+     path: ""
+     type: "posts"
+   values:
+     layout: post
 
 # Talk sources live in the repo, but only the PDFs are published
 exclude:
